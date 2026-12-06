@@ -65,6 +65,11 @@ export function buildReminderContent(holiday: Holiday): string {
     return `⏰ **Lembrete:** amanhã é feriado — **${holiday.name}** (${formatDateBr(holiday.date)}). Já está quase chegando! ✨`;
 }
 
+/** Mensagem enviada uma semana antes de um feriado. */
+export function buildWeekReminderContent(holiday: Holiday): string {
+    return `🗓️ **Falta 1 semana:** o feriado **${holiday.name}** é no dia **${formatDateBr(holiday.date)}**. Já pode se organizar! ✨`;
+}
+
 /** Prefixa a mensagem com a menção ao cargo de avisos, quando configurado. */
 export function withRoleMention(content: string, roleId?: string | null): string {
     return roleId ? `<@&${roleId}> ${content}` : content;
@@ -124,8 +129,8 @@ async function sendEmbeds(
 }
 
 /**
- * Executa a rotina diária: no primeiro dia do mês envia os feriados do mês e,
- * na véspera de um feriado, envia um lembrete (quando habilitado).
+ * Executa a rotina diária: no primeiro dia do mês envia os feriados do mês,
+ * uma semana antes e na véspera de um feriado envia lembretes (quando habilitado).
  * Erros de canal/permissão/envio são registrados e não derrubam o processo.
  */
 export async function runDailyPost(
@@ -174,6 +179,13 @@ export async function runDailyPost(
     if (remindersEnabled) {
         try {
             const upcoming = await service.getUpcoming();
+
+            if (upcoming && upcoming.daysUntil === 7) {
+                await textChannel.send({
+                    content: withRoleMention(buildWeekReminderContent(upcoming.holiday), roleId),
+                });
+                logger.info(`[scheduler] Aviso de 1 semana enviado: ${upcoming.holiday.name}.`);
+            }
 
             if (upcoming && upcoming.daysUntil === 1) {
                 await textChannel.send({
