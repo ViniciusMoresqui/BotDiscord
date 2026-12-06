@@ -3,6 +3,8 @@ import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { startHolidayScheduler } from './scheduler/holidayScheduler';
+
 dotenv.config();
 
 // Estendemos o tipo do client para incluir a coleção de comandos
@@ -23,6 +25,7 @@ for (const file of commandFiles) {
 
 client.once('ready', (readyClient: any) => {
     console.log(`Bot online! Sessão iniciada como ${readyClient.user.tag}`);
+    startHolidayScheduler(client);
 });
 
 // Ouvir e executar os comandos de barra (Slash Commands)
