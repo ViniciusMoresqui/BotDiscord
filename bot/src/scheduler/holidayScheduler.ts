@@ -32,6 +32,7 @@ export interface HolidaySchedulerService {
 
 export interface HolidaySchedulerOptions {
     channelId?: string;
+    roleId?: string;
     schedule?: string;
     timeZone?: string;
     service?: HolidaySchedulerService;
@@ -62,6 +63,11 @@ export function buildMonthEmbeds(year: number, month: number, holidays: Holiday[
 /** Mensagem enviada na véspera de um feriado. */
 export function buildReminderContent(holiday: Holiday): string {
     return `⏰ **Lembrete:** amanhã é feriado — **${holiday.name}** (${formatDateBr(holiday.date)}). Já está quase chegando! ✨`;
+}
+
+/** Prefixa a mensagem com a menção ao cargo de avisos, quando configurado. */
+export function withRoleMention(content: string, roleId?: string | null): string {
+    return roleId ? `<@&${roleId}> ${content}` : content;
 }
 
 async function fetchChannel(client: Client, channelId: string, logger: Logger): Promise<Channel | null> {
@@ -104,9 +110,16 @@ async function canPost(channel: Channel, logger: Logger): Promise<boolean> {
     }
 }
 
-async function sendEmbeds(channel: SendableChannel, embeds: EmbedBuilder[]): Promise<void> {
+async function sendEmbeds(
+    channel: SendableChannel,
+    embeds: EmbedBuilder[],
+    content?: string,
+): Promise<void> {
     for (let index = 0; index < embeds.length; index += MAX_EMBEDS_PER_MESSAGE) {
-        await channel.send({ embeds: embeds.slice(index, index + MAX_EMBEDS_PER_MESSAGE) });
+        await channel.send({
+            content: index === 0 ? content : undefined,
+            embeds: embeds.slice(index, index + MAX_EMBEDS_PER_MESSAGE),
+        });
     }
 }
 
@@ -120,6 +133,7 @@ export async function runDailyPost(
     channelId: string,
     service: HolidaySchedulerService,
     remindersEnabled: boolean,
+    roleId: string | null = null,
     logger: Logger = console,
 ): Promise<void> {
     const channel = await fetchChannel(client, channelId, logger);
@@ -146,7 +160,11 @@ export async function runDailyPost(
     if (day === 1) {
         try {
             const holidays = await service.getCurrentMonthHolidays();
-            await sendEmbeds(textChannel, buildMonthEmbeds(year, month, holidays));
+            await sendEmbeds(
+                textChannel,
+                buildMonthEmbeds(year, month, holidays),
+                roleId ? `<@&${roleId}>` : undefined,
+            );
             logger.info(`[scheduler] Feriados de ${monthLabel(year, month)} enviados (${holidays.length}).`);
         } catch (error) {
             logger.error(`[scheduler] Falha ao enviar os feriados do mês: ${describeError(error)}`);
@@ -158,7 +176,9 @@ export async function runDailyPost(
             const upcoming = await service.getUpcoming();
 
             if (upcoming && upcoming.daysUntil === 1) {
-                await textChannel.send({ content: buildReminderContent(upcoming.holiday) });
+                await textChannel.send({
+                    content: withRoleMention(buildReminderContent(upcoming.holiday), roleId),
+                });
                 logger.info(`[scheduler] Lembrete de véspera enviado: ${upcoming.holiday.name}.`);
             }
         } catch (error) {
@@ -181,10 +201,11 @@ export function startHolidayScheduler(client: Client, options: HolidaySchedulerO
     const timeZone = options.timeZone ?? DEFAULT_TIMEZONE;
     const service = options.service ?? holidayService;
     const remindersEnabled = options.remindersEnabled ?? process.env.HOLIDAY_REMINDER_ENABLED !== 'false';
+    const roleId = options.roleId ?? process.env.HOLIDAY_ROLE_ID ?? null;
 
     const job = new Cron(schedule, { timezone: timeZone, protect: true }, async () => {
         try {
-            await runDailyPost(client, channelId, service, remindersEnabled, logger);
+            await runDailyPost(client, channelId, service, remindersEnabled, roleId, logger);
         } catch (error) {
             logger.error(`[scheduler] Erro inesperado na postagem agendada: ${describeError(error)}`);
         }
