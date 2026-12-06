@@ -9,6 +9,7 @@ import {
     HolidaySchedulerService,
     runDailyPost,
     startHolidayScheduler,
+    withRoleMention,
 } from './holidayScheduler';
 
 const silentLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
@@ -41,7 +42,7 @@ test('runDailyPost envia os feriados do mês no primeiro dia', async () => {
         getUpcoming: async () => null,
     };
 
-    await runDailyPost(client, '123', service, false, silentLogger);
+    await runDailyPost(client, '123', service, false, null, silentLogger);
 
     assert.equal(sent.length, 1);
     const embed = sent[0]?.embeds?.[0];
@@ -59,7 +60,7 @@ test('runDailyPost não envia nada fora do primeiro dia sem véspera', async () 
         getUpcoming: async () => ({ holiday: { date: '2026-10-12', name: 'Nossa Senhora Aparecida' }, daysUntil: 37 }),
     };
 
-    await runDailyPost(client, '123', service, true, silentLogger);
+    await runDailyPost(client, '123', service, true, null, silentLogger);
 
     assert.equal(sent.length, 0);
 });
@@ -73,7 +74,7 @@ test('runDailyPost envia lembrete na véspera do feriado', async () => {
         getUpcoming: async () => ({ holiday: { date: '2026-09-07', name: 'Independência do Brasil' }, daysUntil: 1 }),
     };
 
-    await runDailyPost(client, '123', service, true, silentLogger);
+    await runDailyPost(client, '123', service, true, null, silentLogger);
 
     assert.equal(sent.length, 1);
     assert.match(sent[0]?.content ?? '', /Lembrete/);
@@ -89,7 +90,7 @@ test('runDailyPost respeita o desligamento dos lembretes', async () => {
         getUpcoming: async () => ({ holiday: { date: '2026-09-07', name: 'Independência do Brasil' }, daysUntil: 1 }),
     };
 
-    await runDailyPost(client, '123', service, false, silentLogger);
+    await runDailyPost(client, '123', service, false, null, silentLogger);
 
     assert.equal(sent.length, 0);
 });
@@ -104,7 +105,7 @@ test('runDailyPost não lança erro quando o canal não existe', async () => {
         getUpcoming: async () => null,
     };
 
-    await assert.doesNotReject(runDailyPost(client, 'inexistente', service, true, silentLogger));
+    await assert.doesNotReject(runDailyPost(client, 'inexistente', service, true, null, silentLogger));
 });
 
 test('runDailyPost não derruba o processo quando o envio falha', async () => {
@@ -117,7 +118,50 @@ test('runDailyPost não derruba o processo quando o envio falha', async () => {
         getUpcoming: async () => null,
     };
 
-    await assert.doesNotReject(runDailyPost(client, '123', service, true, silentLogger));
+    await assert.doesNotReject(runDailyPost(client, '123', service, true, null, silentLogger));
+});
+
+test('runDailyPost menciona o cargo na postagem mensal quando configurado', async () => {
+    const sent: SentPayload[] = [];
+    const client = fakeClient(async () => fakeChannel(sent));
+    const service: HolidaySchedulerService = {
+        getToday: () => '2026-09-01',
+        getCurrentMonthHolidays: async () => [
+            { date: '2026-09-07', name: 'Independência do Brasil' },
+        ],
+        getUpcoming: async () => null,
+    };
+
+    await runDailyPost(client, '123', service, false, '999888777', silentLogger);
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]?.content, '<@&999888777>');
+    assert.ok(sent[0]?.embeds?.[0]);
+});
+
+test('runDailyPost menciona o cargo no lembrete de véspera', async () => {
+    const sent: SentPayload[] = [];
+    const client = fakeClient(async () => fakeChannel(sent));
+    const service: HolidaySchedulerService = {
+        getToday: () => '2026-09-06',
+        getCurrentMonthHolidays: async () => [],
+        getUpcoming: async () => ({
+            holiday: { date: '2026-09-07', name: 'Independência do Brasil' },
+            daysUntil: 1,
+        }),
+    };
+
+    await runDailyPost(client, '123', service, true, '999888777', silentLogger);
+
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]?.content ?? '', /^<@&999888777> /);
+    assert.match(sent[0]?.content ?? '', /Lembrete/);
+});
+
+test('withRoleMention só adiciona a menção quando há cargo', () => {
+    assert.equal(withRoleMention('conteúdo', '123'), '<@&123> conteúdo');
+    assert.equal(withRoleMention('conteúdo', null), 'conteúdo');
+    assert.equal(withRoleMention('conteúdo'), 'conteúdo');
 });
 
 test('buildMonthEmbeds informa quando o mês não tem feriados', () => {
