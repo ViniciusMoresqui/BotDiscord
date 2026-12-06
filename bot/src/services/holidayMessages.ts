@@ -11,6 +11,14 @@ export interface UpcomingHoliday {
     daysUntil: number;
 }
 
+const monthFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' });
+
+/** Retorna o nome do mês em português, com a primeira letra maiúscula. */
+export function monthLabel(year: number, month: number): string {
+    const label = monthFormatter.format(new Date(Date.UTC(year, month - 1, 1)));
+    return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 /** Converte uma data ISO (YYYY-MM-DD) para o formato brasileiro (DD/MM/AAAA). */
 export function formatDateBr(dateOnly: string): string {
     const [year, month, day] = dateOnly.split('-');
