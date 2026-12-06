@@ -2,14 +2,7 @@ import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from '
 
 import { holidayService } from '../services/holidayService';
 import type { Holiday } from '../services/holidayService';
-import { chunkLines, formatHolidayLine } from '../services/holidayMessages';
-
-const monthFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' });
-
-function monthLabel(year: number, month: number): string {
-    const label = monthFormatter.format(new Date(Date.UTC(year, month - 1, 1)));
-    return label.charAt(0).toUpperCase() + label.slice(1);
-}
+import { chunkLines, formatHolidayLine, monthLabel } from '../services/holidayMessages';
 
 export const data = new SlashCommandBuilder()
     .setName('feriados')
