@@ -1,17 +1,30 @@
-# Usa uma imagem leve do Node.js
-FROM node:20-alpine
+# Estágio 1: Build (TypeScript -> JavaScript)
+FROM node:20-alpine AS builder
 
-# Define o diretório de trabalho dentro do container
 WORKDIR /usr/src/app
 
-# Copia os ficheiros de dependências primeiro
 COPY package*.json ./
-
-# Instala as dependências (incluindo ts-node-dev)
 RUN npm install
 
-# Copia o restante do código
-COPY . .
+COPY tsconfig.json ./
+COPY src ./src
 
-# Comando padrão para iniciar em modo de desenvolvimento
-CMD ["npm", "run", "dev"]
+RUN npm run build
+RUN npm prune --omit=dev
+
+# Estágio 2: Imagem final de produção (leve e otimizada para servidor de 4 GB RAM)
+FROM node:20-alpine
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY package*.json ./
+COPY --from=builder /usr/src/app/node_modules ./node_modules
+COPY --from=builder /usr/src/app/dist ./dist
+
+# Executa com usuário não-root por segurança
+USER node
+
+# Executa em JS compilado com heap controlado para evitar estouro de memória
+CMD ["node", "--max-old-space-size=256", "dist/index.js"]
