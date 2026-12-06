@@ -6,6 +6,7 @@ import type { Client, EmbedBuilder } from 'discord.js';
 import {
     buildMonthEmbeds,
     buildReminderContent,
+    buildWeekReminderContent,
     HolidaySchedulerService,
     runDailyPost,
     startHolidayScheduler,
@@ -78,6 +79,22 @@ test('runDailyPost envia lembrete na véspera do feriado', async () => {
 
     assert.equal(sent.length, 1);
     assert.match(sent[0]?.content ?? '', /Lembrete/);
+    assert.match(sent[0]?.content ?? '', /07\/09\/2026/);
+});
+
+test('runDailyPost envia aviso de 1 semana antes do feriado', async () => {
+    const sent: SentPayload[] = [];
+    const client = fakeClient(async () => fakeChannel(sent));
+    const service: HolidaySchedulerService = {
+        getToday: () => '2026-08-31',
+        getCurrentMonthHolidays: async () => [],
+        getUpcoming: async () => ({ holiday: { date: '2026-09-07', name: 'Independência do Brasil' }, daysUntil: 7 }),
+    };
+
+    await runDailyPost(client, '123', service, true, null, silentLogger);
+
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]?.content ?? '', /1 semana/);
     assert.match(sent[0]?.content ?? '', /07\/09\/2026/);
 });
 
@@ -158,6 +175,25 @@ test('runDailyPost menciona o cargo no lembrete de véspera', async () => {
     assert.match(sent[0]?.content ?? '', /Lembrete/);
 });
 
+test('runDailyPost menciona o cargo no aviso de 1 semana', async () => {
+    const sent: SentPayload[] = [];
+    const client = fakeClient(async () => fakeChannel(sent));
+    const service: HolidaySchedulerService = {
+        getToday: () => '2026-08-31',
+        getCurrentMonthHolidays: async () => [],
+        getUpcoming: async () => ({
+            holiday: { date: '2026-09-07', name: 'Independência do Brasil' },
+            daysUntil: 7,
+        }),
+    };
+
+    await runDailyPost(client, '123', service, true, '999888777', silentLogger);
+
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]?.content ?? '', /^<@&999888777> /);
+    assert.match(sent[0]?.content ?? '', /1 semana/);
+});
+
 test('withRoleMention só adiciona a menção quando há cargo', () => {
     assert.equal(withRoleMention('conteúdo', '123'), '<@&123> conteúdo');
     assert.equal(withRoleMention('conteúdo', null), 'conteúdo');
@@ -175,6 +211,14 @@ test('buildReminderContent destaca o feriado de amanhã', () => {
     const content = buildReminderContent({ date: '2026-12-25', name: 'Natal' });
 
     assert.match(content, /amanhã/);
+    assert.match(content, /Natal/);
+    assert.match(content, /25\/12\/2026/);
+});
+
+test('buildWeekReminderContent destaca o feriado de uma semana', () => {
+    const content = buildWeekReminderContent({ date: '2026-12-25', name: 'Natal' });
+
+    assert.match(content, /1 semana/);
     assert.match(content, /Natal/);
     assert.match(content, /25\/12\/2026/);
 });
