@@ -4,7 +4,7 @@ import { holidayService } from '../services/holidayService';
 import { buildCountdownMessage } from '../services/holidayMessages';
 
 export const data = new SlashCommandBuilder()
-    .setName('proximo-feriado')
+    .setName('proximo')
     .setDescription('Mostra quanto tempo falta para o próximo feriado nacional.');
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -22,7 +22,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
 
         await interaction.editReply(buildCountdownMessage(upcoming));
     } catch (error) {
-        console.error('[proximo-feriado] Erro ao calcular o próximo feriado:', error);
+        console.error('[proximo] Erro ao calcular o próximo feriado:', error);
         await interaction.editReply('❌ Ocorreu um erro ao calcular o próximo feriado. Tente novamente em instantes.');
     }
 }
